@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Memory Match</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      padding: 0;
+      margin: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #2c3e50;
+      color: #fff;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 30px;
+      transition: background 0.6s ease;
+      overflow-x: hidden;
+    }
+
+    h1 {
+      font-size: 3rem;
+      margin-bottom: 20px;
+      letter-spacing: 3px;
+      color: #fff;
+      text-shadow: 0 0 10px #00fff7, 0 0 20px #00fff7;
+    }
+
+    .status-bar {
+      margin-bottom: 20px;
+      display: flex;
+      gap: 40px;
+      font-size: 1.4rem;
+      background: rgba(255,255,255,0.1);
+      padding: 10px 20px;
+      border-radius: 10px;
+      box-shadow: 0 0 8px rgba(0,0,0,0.3);
+    }
+
+    .game-board {
+      display: grid;
+      grid-template-columns: repeat(4, 100px);
+      grid-gap: 15px;
+      justify-content: center;
+      margin-top: 20px;
+    }
+
+    .card {
+      width: 100px;
+      height: 100px;
+      perspective: 1000px;
+      cursor: pointer;
+      transition: transform 0.3s;
+    }
+
+    .card:hover {
+      transform: scale(1.05);
+    }
+
+    .card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.6s;
+    }
+
+    .card.flipped .card-inner {
+      transform: rotateY(180deg);
+    }
+
+    .card-front, .card-back {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      border-radius: 12px;
+      backface-visibility: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 3.5rem;
+      font-weight: bold;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+    }
+
+    .card-front {
+      background: #2980b9;
+      transform: rotateY(180deg);
+      color: #fff;
+      animation: bounceIn 0.4s ease;
+    }
+
+    .card-back {
+      background: #ecf0f1;
+      color: #2c3e50;
+    }
+
+    @keyframes bounceIn {
+      0% { transform: scale(0.9); }
+      50% { transform: scale(1.05); }
+      100% { transform: scale(1); }
+    }
+
+    .level-up {
+      margin-top: 30px;
+      padding: 12px 30px;
+      background: #00ffc3;
+      border: none;
+      color: #000;
+      font-size: 1.2rem;
+      border-radius: 50px;
+      cursor: pointer;
+      display: none;
+      font-weight: bold;
+      box-shadow: 0 0 15px #00ffc3, 0 0 25px #00ffc3;
+      transition: all 0.3s ease;
+    }
+
+    .level-up:hover {
+      background: #00bfa6;
+      box-shadow: 0 0 20px #00bfa6, 0 0 35px #00bfa6;
+      transform: scale(1.05);
+    }
+
+    .celebration {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 100;
+    }
+
+    .emoji {
+      position: absolute;
+      font-size: 2.5rem;
+      animation: float 3s ease-in-out forwards;
+      opacity: 0;
+    }
+
+    @keyframes float {
+      0% {
+        transform: translateY(100vh) rotate(0deg);
+        opacity: 0;
+      }
+      30% {
+        opacity: 1;
+      }
+      100% {
+        transform: translateY(-20vh) rotate(720deg);
+        opacity: 0;
+      }
+    }
+
+    @media (max-width: 500px) {
+      .game-board {
+        grid-template-columns: repeat(3, 90px);
+        grid-gap: 10px;
+      }
+
+      .card {
+        width: 90px;
+        height: 90px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Memory Match</h1>
+  <div class="status-bar">
+    <div>Score: <span id="score">0</span></div>
+    <div>Level: <span id="level">1</span></div>
+  </div>
+  <div class="game-board" id="gameBoard"></div>
+  <button class="level-up" id="nextLevelBtn">Next Level</button>
+  <div class="celebration" id="celebration"></div>
+
+  <script>
+    const gameBoard = document.getElementById("gameBoard");
+    const scoreEl = document.getElementById("score");
+    const levelEl = document.getElementById("level");
+    const nextLevelBtn = document.getElementById("nextLevelBtn");
+    const celebrationContainer = document.getElementById("celebration");
+    const body = document.body;
+
+    let score = 0;
+    let level = 1;
+    let cards = [];
+    let flippedCards = [];
+    let lockBoard = false;
+
+    const emojis = ["🍎", "🚀", "🐶", "🎲", "🎯", "🎹", "⚽", "🧩", "🌟", "📚", "🎉", "🐱"];
+    const levelColors = [
+      "#2c3e50", "#8e44ad", "#16a085", "#d35400",
+      "#34495e", "#27ae60", "#c0392b", "#7f8c8d",
+      "#2980b9", "#f39c12"
+    ];
+
+    function shuffle(array) {
+      return array.sort(() => 0.5 - Math.random());
+    }
+
+    function updateBackground(level) {
+      const color = levelColors[(level - 1) % levelColors.length];
+      body.style.background = color;
+    }
+
+    function createCards(level) {
+      updateBackground(level);
+      const pairs = level + 3;
+      let selected = shuffle(emojis).slice(0, pairs);
+      let gameItems = shuffle([...selected, ...selected]);
+
+      cards = [];
+      gameBoard.innerHTML = "";
+
+      gameItems.forEach((emoji) => {
+        const card = document.createElement("div");
+        card.classList.add("card");
+        card.dataset.emoji = emoji;
+
+        card.innerHTML = `
+          <div class="card-inner">
+            <div class="card-front">${emoji}</div>
+            <div class="card-back">?</div>
+          </div>
+        `;
+
+        card.addEventListener("click", () => flipCard(card));
+        cards.push(card);
+        gameBoard.appendChild(card);
+      });
+    }
+
+    function flipCard(card) {
+      if (lockBoard || card.classList.contains("flipped") || flippedCards.includes(card)) return;
+
+      card.classList.add("flipped");
+      flippedCards.push(card);
+
+      if (flippedCards.length === 2) {
+        checkMatch();
+      }
+    }
+
+    function checkMatch() {
+      lockBoard = true;
+      const [card1, card2] = flippedCards;
+
+      if (card1.dataset.emoji === card2.dataset.emoji) {
+        score += 10;
+        scoreEl.textContent = score;
+        flippedCards = [];
+
+        if (document.querySelectorAll(".card.flipped").length === cards.length) {
+          nextLevelBtn.style.display = "inline-block";
+          showCelebration();
+        }
+
+        lockBoard = false;
+      } else {
+        setTimeout(() => {
+          card1.classList.remove("flipped");
+          card2.classList.remove("flipped");
+          flippedCards = [];
+          lockBoard = false;
+        }, 800);
+      }
+    }
+
+    function showCelebration() {
+      celebrationContainer.innerHTML = "";
+      for (let i = 0; i < 20; i++) {
+        const emoji = document.createElement("div");
+        emoji.classList.add("emoji");
+        emoji.textContent = i % 2 === 0 ? "✨" : "🥳";
+        emoji.style.left = Math.random() * 100 + "vw";
+        emoji.style.top = Math.random() * 20 + 80 + "vh";
+        emoji.style.animationDelay = (Math.random() * 0.5) + "s";
+        celebrationContainer.appendChild(emoji);
+      }
+
+      setTimeout(() => {
+        celebrationContainer.innerHTML = "";
+      }, 3500);
+    }
+
+    nextLevelBtn.addEventListener("click", () => {
+      level++;
+      levelEl.textContent = level;
+      nextLevelBtn.style.display = "none";
+      createCards(level);
+    });
+
+    createCards(level);
+  </script>
+</body>
+</html>
